@@ -1,0 +1,95 @@
+version: "3.9"
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: ims-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh --quiet localhost:27017/test
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres:
+    image: postgres:16
+    container_name: ims-postgres
+    environment:
+      POSTGRES_USER: ims_user
+      POSTGRES_PASSWORD: ims_password
+      POSTGRES_DB: ims_analytics
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./analytics-service/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ims_user -d ims_analytics"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: ims-backend
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      MONGO_URI: mongodb://mongo:27017/ims
+      # These are placeholder values suitable for local/Docker-only use.
+      # scripts/setup.sh generates real random secrets into backend/.env
+      # instead of relying on these when you run the app that way.
+      JWT_SECRET: ${JWT_SECRET:-dev_only_change_this_jwt_secret_before_any_real_deploy}
+      JWT_ACCESS_EXPIRES_IN: 15m
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:-dev_only_change_this_refresh_secret_before_any_real_deploy}
+      REFRESH_TOKEN_EXPIRES_IN: 30d
+      ANALYTICS_SERVICE_URL: http://analytics-service:6000
+      CLIENT_ORIGIN: http://localhost:5173
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@ims.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeThisImmediately123!}
+      ADMIN_NAME: ${ADMIN_NAME:-System Admin}
+      # Optional — leave unset to run with AI features, email, uploads, and
+      # video-link generation gracefully disabled (everything else works).
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+    ports:
+      - "5000:5000"
+
+  analytics-service:
+    build: ./analytics-service
+    container_name: ims-analytics-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://ims_user:ims_password@postgres:5432/ims_analytics
+      PORT: 6000
+    ports:
+      - "6000:6000"
+
+  frontend:
+    build: ./frontend
+    container_name: ims-frontend
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: http://localhost:5000/api
+    ports:
+      - "5173:5173"
+
+volumes:
+  mongo_data:
+  postgres_data:

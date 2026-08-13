@@ -1,0 +1,17 @@
+{
+  "name": "ims-monorepo",
+  "private": true,
+  "version": "1.0.1",
+  "description": "Interview Management System — one-command local run (without Docker) or Docker one-shot via ./scripts/setup.sh. Deployable to Vercel with the root vercel.json (frontend + API on one domain).",
+  "scripts": {
+    "install:all": "npm install --prefix backend && npm install --prefix frontend && npm install",
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "seed": "npm run seed --prefix backend",
+    "seed:admin": "npm run seed:admin --prefix backend",
+    "setup": "bash scripts/setup.sh",
+    "build:frontend": "npm run build --prefix frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.4"
+  }
+}
